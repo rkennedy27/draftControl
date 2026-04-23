@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Draft Admin • NFL 2026</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #00ff00; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background: #0a0a0a;
+            color: #fff;
+            min-height: 100dvh;
+        }
+        .header {
+            background: #111;
+            padding: 16px 20px;
+            border-bottom: 1px solid #222;
+            text-align: center;
+        }
+        .header h1 { font-size: 1.4rem; font-weight: 600; }
+        .main {
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .banner {
+            background: linear-gradient(90deg, #111, #222);
+            border-radius: 16px;
+            padding: 16px;
+            text-align: center;
+            border: 2px solid var(--primary);
+        }
+        .banner .pick {
+            font-size: 1.1rem;
+            color: var(--primary);
+            font-weight: 600;
+        }
+        .big-button {
+            background: #111;
+            border: 3px solid var(--primary);
+            color: var(--primary);
+            font-size: 1.5rem;
+            font-weight: 600;
+            padding: 22px 20px;
+            border-radius: 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 10px 15px -3px rgb(0 255 0 / 0.2);
+        }
+        .big-button:active { transform: scale(0.95); background: var(--primary); color: #000; }
+        .btn-trade { border-color: #ff8800; color: #ff8800; box-shadow: 0 10px 15px -3px rgb(255 136 0 / 0.2); }
+        .btn-trade:active { background: #ff8800; }
+        .btn-undo { border-color: #ff4444; color: #ff4444; font-size: 1.1rem; padding: 14px 20px; box-shadow: none; }
+        .btn-undo:active { background: #ff4444; }
+        .btn-reset { border-color: #666; color: #666; font-size: 0.9rem; padding: 10px 20px; box-shadow: none; margin-top: 8px; }
+        .btn-reset:active { background: #666; }
+        .modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.95);
+            display: none;
+            align-items: flex-end;
+            z-index: 1000;
+        }
+        .modal-content {
+            background: #111;
+            width: 100%;
+            max-height: 85vh;
+            border-radius: 20px 20px 0 0;
+            padding: 20px;
+            overflow-y: auto;
+        }
+        .search-input {
+            width: 100%;
+            padding: 16px 20px;
+            background: #222;
+            border: none;
+            border-radius: 12px;
+            color: white;
+            font-size: 1.1rem;
+            margin-bottom: 16px;
+        }
+        .player-list { max-height: 55vh; overflow-y: auto; }
+        .player-item {
+            padding: 14px 16px;
+            background: #1a1a1a;
+            border-radius: 12px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+        }
+        .player-item:active { background: #252525; }
+        /* Confirm overlay */
+        .confirm-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.92);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+        }
+        .confirm-box {
+            background: #111;
+            border: 2px solid var(--primary);
+            border-radius: 20px;
+            padding: 28px 24px;
+            text-align: center;
+            width: 90%;
+            max-width: 360px;
+        }
+        .confirm-box h3 { font-size: 1.2rem; margin-bottom: 8px; }
+        .confirm-box .player-preview {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: var(--primary);
+            margin: 12px 0;
+        }
+        .confirm-box .team-preview {
+            font-size: 1rem;
+            color: #ccc;
+            margin-bottom: 20px;
+        }
+        .confirm-btns { display: flex; gap: 12px; }
+        .confirm-btns button {
+            flex: 1;
+            padding: 16px;
+            border: none;
+            border-radius: 14px;
+            font-weight: 600;
+            font-size: 1.1rem;
+            cursor: pointer;
+        }
+        .btn-confirm-yes { background: var(--primary); color: #000; }
+        .btn-confirm-no { background: #333; color: #fff; }
+        /* PIN screen */
+        .pin-screen {
+            position: fixed;
+            inset: 0;
+            background: #0a0a0a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 3000;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .pin-input {
+            font-size: 2rem;
+            letter-spacing: 12px;
+            background: #111;
+            border: 2px solid var(--primary);
+            color: var(--primary);
+            text-align: center;
+            padding: 12px 20px;
+            border-radius: 12px;
+            width: 240px;
+        }
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            background: var(--primary);
+            color: #000;
+            padding: 16px;
+            border-radius: 12px;
+            text-align: center;
+            font-weight: 600;
+            box-shadow: 0 10px 15px -3px rgb(0 255 0 / 0.4);
+            display: none;
+            z-index: 4000;
+        }
+    </style>
+</head>
+<body>
+    <!-- PIN SCREEN -->
+    <div id="pinScreen" class="pin-screen">
+        <div style="text-align: center;">
+            <h1 style="font-size: 2rem; margin-bottom: 8px;">Draft Admin</h1>
+            <p style="color: #888; margin-bottom: 30px;">Enter 4-digit PIN</p>
+            <input type="tel" id="pinInput" class="pin-input" maxlength="4" inputmode="numeric" pattern="[0-9]*" autocomplete="off">
+            <br>
+            <button type="button" id="unlockBtn" style="margin-top: 20px; background: #00ff00; color: #000; padding: 14px 48px; border-radius: 12px; font-weight: 600; font-size: 1.1rem; cursor: pointer; border: none; -webkit-appearance: none;">UNLOCK</button>
+            <div id="pinError" style="margin-top: 16px; color: #666; font-size: 0.9rem;">Only you know this code</div>
+        </div>
+    </div>
+
+    <!-- MAIN UI -->
+    <div id="mainUI" style="display: none; flex-direction: column;">
+        <div class="header">
+            <h1>NFL Draft 2026 • Admin</h1>
+        </div>
+        <div class="main">
+            <!-- Current Pick Banner -->
+            <div id="currentBanner" class="banner">
+                <div class="pick" id="currentPickText">Loading...</div>
+                <div id="teamNeeds" style="margin-top: 8px; font-size: 0.95rem; color: #ccc;"></div>
+            </div>
+            <!-- Buttons -->
+            <div onclick="showMakePickModal()" class="big-button">MAKE PICK</div>
+            <div onclick="showMakeTradeModal()" class="big-button btn-trade">TRADE — CHANGE TEAM</div>
+            <div onclick="undoLastPick()" class="big-button btn-undo">UNDO LAST PICK</div>
+            <!-- Recent Picks -->
+            <div style="margin-top: 6px;">
+                <div style="font-size: 1.1rem; font-weight: 600; margin-bottom: 8px; padding-left: 4px;">Recent Picks</div>
+                <div id="recentPicks" style="background: #111; border-radius: 16px; padding: 12px; max-height: 200px; overflow-y: auto;"></div>
+            </div>
+            <!-- Reset -->
+            <div onclick="confirmReset()" class="big-button btn-reset">RESET DRAFT</div>
+        </div>
+    </div>
+
+    <!-- MAKE PICK MODAL -->
+    <div id="pickModal" class="modal" onclick="if(event.target === this) hidePickModal()">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <h2 style="font-size: 1.3rem;">Select Player</h2>
+                <span onclick="hidePickModal()" style="font-size: 2rem; cursor: pointer; color: #888;">&times;</span>
+            </div>
+            <div id="modalPickInfo" style="margin-bottom: 12px; font-size: 0.95rem; color: var(--primary);"></div>
+            <input type="text" id="playerSearch" class="search-input" placeholder="Search name or school..." oninput="filterPlayers(this.value)">
+            <div id="playerList" class="player-list"></div>
+        </div>
+    </div>
+
+    <!-- TRADE MODAL -->
+    <div id="tradeModal" class="modal" onclick="if(event.target === this) hideTradeModal()">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <h2 style="font-size: 1.3rem;">Trade — Change Team On Clock</h2>
+                <span onclick="hideTradeModal()" style="font-size: 2rem; cursor: pointer; color: #888;">&times;</span>
+            </div>
+            <p style="margin-bottom: 4px; color: #ccc; font-size: 0.9rem;" id="tradeCurrentInfo"></p>
+            <p style="margin-bottom: 16px; color: #888; font-size: 0.85rem;">Select the team that traded INTO this pick:</p>
+            <select id="tradeTeamSelect" style="width: 100%; padding: 14px; background: #222; color: white; border: none; border-radius: 12px; font-size: 1.1rem; margin-bottom: 20px;"></select>
+            <div style="display: flex; gap: 12px;">
+                <button onclick="confirmTrade()" style="flex: 1; background: #ff8800; color: #000; border: none; padding: 18px; border-radius: 16px; font-weight: 600; font-size: 1.2rem;">CONFIRM TRADE</button>
+                <button onclick="hideTradeModal()" style="flex: 1; background: #222; color: #fff; border: none; padding: 18px; border-radius: 16px; font-weight: 600; font-size: 1.2rem;">CANCEL</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONFIRM DIALOG -->
+    <div id="confirmOverlay" class="confirm-overlay" onclick="if(event.target === this) hideConfirm()">
+        <div class="confirm-box">
+            <h3>Confirm Pick</h3>
+            <div class="player-preview" id="confirmPlayer"></div>
+            <div class="team-preview" id="confirmTeam"></div>
+            <div class="confirm-btns">
+                <button class="btn-confirm-yes" onclick="executeDraft()">DRAFT</button>
+                <button class="btn-confirm-no" onclick="hideConfirm()">CANCEL</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast" class="toast"></div>
+
+    <script>
+    // ═══════════════════════════════════════════
+    //  CONFIG
+    // ═══════════════════════════════════════════
+    const firebaseConfig = {
+        apiKey: "AIzaSyB1IoNrScwVaU91aOIEjWMH_k_KEoa-IwU",
+        authDomain: "nfl-draft-2026-bigboard.firebaseapp.com",
+        databaseURL: "https://nfl-draft-2026-bigboard-default-rtdb.firebaseio.com",
+        projectId: "nfl-draft-2026-bigboard",
+        storageBucket: "nfl-draft-2026-bigboard.firebasestorage.app",
+        messagingSenderId: "829330884214",
+        appId: "1:829330884214:web:dbf8044b599fa5bc060157"
+    };
+
+    // Complete Round 1 pick order
+    const PICK_ORDER = {
+        1:"LV", 2:"NYJ", 3:"ARI", 4:"TEN", 5:"NYG",
+        6:"CLE", 7:"WSH", 8:"NO", 9:"KC", 10:"CIN",
+        11:"MIA", 12:"DAL", 13:"LAR", 14:"BAL", 15:"TB",
+        16:"NYJ", 17:"DET", 18:"MIN", 19:"CAR", 20:"DAL",
+        21:"PIT", 22:"LAC", 23:"PHI", 24:"CLE", 25:"CHI",
+        26:"BUF", 27:"SF", 28:"HOU", 29:"KC", 30:"MIA",
+        31:"NE", 32:"SEA"
+    };
+
+    // ═══════════════════════════════════════════
+    //  STATE
+    // ═══════════════════════════════════════════
+    let database;
+    let currentDraftState = { currentPick: 1, drafted: [], tradeOverrides: {} };
+    let allPlayers = [];
+    let allTeams = [];
+    let teamsByAbbr = {};
+    let pendingDraftPlayerId = null;
+
+    // ═══════════════════════════════════════════
+    //  PIN
+    // ═══════════════════════════════════════════
+    function checkPin() {
+        try {
+            var entered = document.getElementById('pinInput').value.replace(/\s/g, '');
+            document.getElementById('pinError').textContent = 'Checking...';
+            document.getElementById('pinError').style.color = '#888';
+
+            // Initialize Firebase app early just to read the PIN (full init happens after unlock)
+            if (!firebase.apps.length) {
+                firebase.initializeApp(firebaseConfig);
+            }
+
+            firebase.database().ref('adminPin').once('value').then(function(snap) {
+                var correctPin = snap.val();
+                if (!correctPin) {
+                    document.getElementById('pinError').textContent = 'No PIN set in Firebase. Add "adminPin" to your database.';
+                    document.getElementById('pinError').style.color = '#ff4444';
+                    return;
+                }
+                if (entered === String(correctPin)) {
+                    document.getElementById('pinScreen').style.display = 'none';
+                    document.getElementById('mainUI').style.display = 'flex';
+                    try { initFirebase(); } catch(e) {
+                        document.getElementById('mainUI').insertAdjacentHTML('afterbegin',
+                            '<div style="background:#ff4444;color:#fff;padding:12px;text-align:center;">Firebase error: ' + e.message + '</div>');
+                    }
+                } else {
+                    document.getElementById('pinError').textContent = 'Wrong PIN. Try again.';
+                    document.getElementById('pinError').style.color = '#ff4444';
+                    var input = document.getElementById('pinInput');
+                    input.style.borderColor = '#ff0000';
+                    setTimeout(function() { input.style.borderColor = '#00ff00'; }, 800);
+                    input.value = '';
+                }
+            }).catch(function(err) {
+                document.getElementById('pinError').textContent = 'Firebase error: ' + err.message;
+                document.getElementById('pinError').style.color = '#ff4444';
+            });
+        } catch(e) {
+            document.getElementById('pinError').textContent = 'Error: ' + e.message;
+            document.getElementById('pinError').style.color = '#ff4444';
+        }
+    }
+
+    // ═══════════════════════════════════════════
+    //  FIREBASE INIT
+    // ═══════════════════════════════════════════
+    function initFirebase() {
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        database = firebase.database();
+
+        // Listen to draft state
+        database.ref('draftState').on('value', (snap) => {
+            const val = snap.val();
+            if (!val) return;
+            currentDraftState = {
+                currentPick: val.currentPick || 1,
+                drafted: Array.isArray(val.drafted) ? val.drafted : Object.values(val.drafted || {}),
+                tradeOverrides: val.tradeOverrides || {},
+                lastUpdated: val.lastUpdated || ''
+            };
+            updateBanner();
+            renderRecentPicks();
+        });
+
+        // Load players and teams
+        database.ref('players').once('value', (snap) => {
+            allPlayers = snap.val() || [];
+        });
+        database.ref('teams').once('value', (snap) => {
+            const teams = snap.val() || [];
+            allTeams = teams;
+            teams.forEach(t => { teamsByAbbr[t.abbr] = t; });
+            populateTradeTeamSelect();
+        });
+    }
+
+    // ═══════════════════════════════════════════
+    //  GET TEAM ON CLOCK
+    // ═══════════════════════════════════════════
+    function getTeamOnClock(pickNum) {
+        const override = currentDraftState.tradeOverrides?.[String(pickNum)];
+        const abbr = override || PICK_ORDER[pickNum] || '???';
+        const team = teamsByAbbr[abbr];
+        return {
+            abbr,
+            name: team ? team.team : abbr,
+            needs: team ? (team.needs || []) : []
+        };
+    }
+
+    // ═══════════════════════════════════════════
+    //  UPDATE BANNER
+    // ═══════════════════════════════════════════
+    function updateBanner() {
+        const pickNum = currentDraftState.currentPick || 1;
+        const team = getTeamOnClock(pickNum);
+        const pickText = document.getElementById('currentPickText');
+        const needsDiv = document.getElementById('teamNeeds');
+
+        if (pickNum > 32) {
+            pickText.textContent = 'ROUND 1 COMPLETE';
+            needsDiv.innerHTML = '';
+            return;
+        }
+
+        pickText.textContent = `PICK #${pickNum} • ${team.abbr} ${team.name.toUpperCase()} ON THE CLOCK`;
+        if (team.needs.length) {
+            needsDiv.innerHTML = team.needs.map(n =>
+                `<span style="background:#222;padding:2px 8px;border-radius:9999px;font-size:0.85rem;margin-right:4px;">${n}</span>`
+            ).join('');
+        } else {
+            needsDiv.innerHTML = '';
+        }
+    }
+
+    // ═══════════════════════════════════════════
+    //  RECENT PICKS
+    // ═══════════════════════════════════════════
+    function renderRecentPicks() {
+        const container = document.getElementById('recentPicks');
+        const drafted = (currentDraftState.drafted || []).slice(-6).reverse();
+
+        if (drafted.length === 0) {
+            container.innerHTML = '<div style="padding:12px;color:#666;text-align:center;">No picks yet...</div>';
+            return;
+        }
+
+        container.innerHTML = drafted.map(p => `
+            <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #222;">
+                <div><strong>#${p.pickNumber}</strong> ${p.playerName} <span style="color:#888">(${p.pos})</span></div>
+                <div style="color:#00ff00">${p.teamAbbr}</div>
+            </div>
+        `).join('');
+    }
+
+    // ═══════════════════════════════════════════
+    //  TRADE TEAM SELECT
+    // ═══════════════════════════════════════════
+    function populateTradeTeamSelect() {
+        const select = document.getElementById('tradeTeamSelect');
+        // Show all 32 teams (including those without 1st round picks — they could trade in)
+        select.innerHTML = allTeams
+            .map(t => `<option value="${t.abbr}">${t.abbr} — ${t.team}</option>`)
+            .join('');
+    }
+
+    // ═══════════════════════════════════════════
+    //  MAKE PICK MODAL
+    // ═══════════════════════════════════════════
+    function showMakePickModal() {
+        const pickNum = currentDraftState.currentPick || 1;
+        if (pickNum > 32) {
+            showToast('Round 1 is complete!');
+            return;
+        }
+        const team = getTeamOnClock(pickNum);
+        document.getElementById('modalPickInfo').textContent =
+            `Pick #${pickNum} — ${team.abbr} ${team.name}`;
+        document.getElementById('playerSearch').value = '';
+        filterPlayers('');
+        document.getElementById('pickModal').style.display = 'flex';
+        setTimeout(() => document.getElementById('playerSearch').focus(), 100);
+    }
+
+    function hidePickModal() {
+        document.getElementById('pickModal').style.display = 'none';
+    }
+
+    function filterPlayers(query) {
+        const listContainer = document.getElementById('playerList');
+        const draftedIds = new Set((currentDraftState.drafted || []).map(d => d.playerId));
+        const available = allPlayers.filter(p => !draftedIds.has(p.id));
+        const q = query.toLowerCase();
+        const filtered = available.filter(p =>
+            p.name.toLowerCase().includes(q) || p.school.toLowerCase().includes(q) || p.pos.toLowerCase().includes(q)
+        ).slice(0, 40);
+
+        if (filtered.length === 0) {
+            listContainer.innerHTML = '<div style="text-align:center;padding:40px 20px;color:#666;">No matching players</div>';
+            return;
+        }
+
+        listContainer.innerHTML = filtered.map(p => `
+            <div class="player-item" onclick="promptDraft(${p.id})">
+                <div>
+                    <strong>#${p.rank}</strong> ${p.name}
+                    <span style="color:#888;margin-left:8px;">${p.pos} • ${p.school}</span>
+                </div>
+                <div style="color:#00ff00;font-weight:600;">PICK</div>
+            </div>
+        `).join('');
+    }
+
+    // ═══════════════════════════════════════════
+    //  CONFIRM BEFORE DRAFTING
+    // ═══════════════════════════════════════════
+    function promptDraft(playerId) {
+        const player = allPlayers.find(p => p.id === playerId);
+        if (!player) return;
+
+        const pickNum = currentDraftState.currentPick || 1;
+        const team = getTeamOnClock(pickNum);
+
+        pendingDraftPlayerId = playerId;
+        document.getElementById('confirmPlayer').textContent = `${player.name} — ${player.pos}`;
+        document.getElementById('confirmTeam').textContent = `Pick #${pickNum} by ${team.abbr} ${team.name}`;
+        document.getElementById('confirmOverlay').style.display = 'flex';
+    }
+
+    function hideConfirm() {
+        document.getElementById('confirmOverlay').style.display = 'none';
+        pendingDraftPlayerId = null;
+    }
+
+    function executeDraft() {
+        if (!pendingDraftPlayerId) return;
+
+        const player = allPlayers.find(p => p.id === pendingDraftPlayerId);
+        if (!player) return;
+
+        const pickNum = currentDraftState.currentPick || 1;
+        const team = getTeamOnClock(pickNum);
+
+        const newPick = {
+            playerId: player.id,
+            playerName: player.name,
+            pos: player.pos,
+            teamAbbr: team.abbr,
+            pickNumber: pickNum,
+            timestamp: new Date().toISOString()
+        };
+
+        const drafted = [...(currentDraftState.drafted || []), newPick];
+        const updates = {
+            'draftState/drafted': drafted,
+            'draftState/currentPick': pickNum + 1,
+            'draftState/lastUpdated': new Date().toISOString()
+        };
+
+        database.ref().update(updates)
+            .then(() => {
+                hideConfirm();
+                hidePickModal();
+                showToast(`✓ ${player.name} drafted by ${team.abbr}!`);
+            })
+            .catch(err => {
+                console.error(err);
+                showToast('Error — try again');
+            });
+
+        pendingDraftPlayerId = null;
+    }
+
+    // ═══════════════════════════════════════════
+    //  TRADE
+    // ═══════════════════════════════════════════
+    function showMakeTradeModal() {
+        const pickNum = currentDraftState.currentPick || 1;
+        if (pickNum > 32) {
+            showToast('Round 1 is complete!');
+            return;
+        }
+        const team = getTeamOnClock(pickNum);
+        document.getElementById('tradeCurrentInfo').textContent =
+            `Pick #${pickNum} currently belongs to: ${team.abbr} ${team.name}`;
+        document.getElementById('tradeModal').style.display = 'flex';
+    }
+
+    function hideTradeModal() {
+        document.getElementById('tradeModal').style.display = 'none';
+    }
+
+    function confirmTrade() {
+        const pickNum = currentDraftState.currentPick || 1;
+        const newTeamAbbr = document.getElementById('tradeTeamSelect').value;
+
+        // Save trade override for this pick
+        const updates = {};
+        updates[`draftState/tradeOverrides/${pickNum}`] = newTeamAbbr;
+        updates['draftState/lastUpdated'] = new Date().toISOString();
+
+        database.ref().update(updates)
+            .then(() => {
+                hideTradeModal();
+                const team = teamsByAbbr[newTeamAbbr];
+                showToast(`Trade! Pick #${pickNum} now belongs to ${newTeamAbbr}`);
+            })
+            .catch(err => console.error(err));
+    }
+
+    // ═══════════════════════════════════════════
+    //  UNDO LAST PICK
+    // ═══════════════════════════════════════════
+    function undoLastPick() {
+        const drafted = currentDraftState.drafted || [];
+        if (drafted.length === 0) {
+            showToast('No picks to undo');
+            return;
+        }
+
+        const lastPick = drafted[drafted.length - 1];
+        if (!confirm(`Undo pick #${lastPick.pickNumber}: ${lastPick.playerName} to ${lastPick.teamAbbr}?`)) return;
+
+        const newDrafted = drafted.slice(0, -1);
+        const updates = {
+            'draftState/drafted': newDrafted.length > 0 ? newDrafted : [],
+            'draftState/currentPick': lastPick.pickNumber,
+            'draftState/lastUpdated': new Date().toISOString()
+        };
+
+        database.ref().update(updates)
+            .then(() => showToast(`Undid pick #${lastPick.pickNumber}`))
+            .catch(err => console.error(err));
+    }
+
+    // ═══════════════════════════════════════════
+    //  RESET DRAFT
+    // ═══════════════════════════════════════════
+    function confirmReset() {
+        if (!confirm('Reset the entire draft? This cannot be undone.')) return;
+        if (!confirm('Are you SURE? All picks will be erased.')) return;
+
+        database.ref('draftState').set({
+            currentPick: 1,
+            drafted: [],
+            tradeOverrides: {},
+            lastUpdated: new Date().toISOString()
+        }).then(() => showToast('Draft reset!'))
+          .catch(err => console.error(err));
+    }
+
+    // ═══════════════════════════════════════════
+    //  TOAST
+    // ═══════════════════════════════════════════
+    function showToast(message) {
+        const toast = document.getElementById('toast');
+        toast.textContent = message;
+        toast.style.display = 'block';
+        setTimeout(() => toast.style.display = 'none', 2800);
+    }
+
+    // ═══════════════════════════════════════════
+    //  BOOT
+    // ═══════════════════════════════════════════
+    document.addEventListener('DOMContentLoaded', function() {
+        var pinInput = document.getElementById('pinInput');
+        var unlockBtn = document.getElementById('unlockBtn');
+
+        pinInput.focus();
+
+        // UNLOCK button tap
+        unlockBtn.addEventListener('click', function() { checkPin(); });
+        unlockBtn.addEventListener('touchend', function(e) { e.preventDefault(); checkPin(); });
+
+        // Auto-check when 4 digits entered
+        pinInput.addEventListener('input', function() {
+            if (pinInput.value.length >= 4) checkPin();
+        });
+
+        // Enter key
+        pinInput.addEventListener('keyup', function(e) {
+            if (e.key === 'Enter') checkPin();
+        });
+    });
+    </script>
+</body>
+</html>
